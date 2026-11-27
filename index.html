@@ -629,7 +629,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1795279147';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1795742392';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });   // 홈 화면 앱에서 탭바가 아래로 잘려서 보정을 끈다(2026-11-20 확인)
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -1261,7 +1261,7 @@ const CAM = (() => {
     } catch (e) {
       msg(`카메라를 켜지 못했어요.<br><button type="button" class="pill on" data-camfile>기본 카메라로 찍기</button>`); return;
     }
-    msg('명함을 네모 칸 안에 맞춰 주세요');
+    msg('명함을 네모 칸에 딱 맞춰 주세요');
     clearInterval(timer); timer = setInterval(tick, 140);
   }
   function close() {
@@ -1294,21 +1294,26 @@ const CAM = (() => {
     [[gx, gy, 1, 1], [gx + gw, gy, -1, 1], [gx + gw, gy + gh, -1, -1], [gx, gy + gh, 1, -1]].forEach(([x, y, sx, sy]) => { g.beginPath(); g.moveTo(x, y + sy * k); g.lineTo(x, y); g.lineTo(x + sx * k, y); g.stroke(); });
     el.style.setProperty('--msgy', (gy + gh + 22) + 'px');
   }
-  /* 0.14초마다: ① 틀 둘레에서 명함 테두리를 찾고 ② 못 찾아도 틀 안에 글자가 있고 가만히 있으면 '틀에 맞춘 명함'으로 본다 */
+  /* 0.14초마다 틀 둘레에서 명함 테두리를 찾고, 네 귀퉁이가 틀의 네 귀퉁이에 딱 맞을 때만 찍는다(사용자 요청 2026-11-27) */
   function tick() {
     if (busy || !video.videoWidth) return;
     const vw = video.videoWidth, vh = video.videoHeight, G = guide();
-    let q = findCard(video, vw, vh, grow(G.v, .18));
+    let q = findCard(video, vw, vh, grow(G.v, .18)), fit = false, hint = '';
     if (q) {   // 찾은 네모가 틀과 겹쳐야 한다(가운데가 틀 안, 크기가 틀의 35% 이상)
       const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4, [l, t, r, b] = G.v;
       const qa = Math.abs(q.reduce((s, p, k) => { const o = q[(k + 1) % 4]; return s + p[0] * vw * o[1] * vh - o[0] * vw * p[1] * vh; }, 0)) / 2, ga = (r - l) * vw * (b - t) * vh;
       if (cx < l || cx > r || cy < t || cy > b || qa < ga * .35) q = null;
+      else {   // 귀퉁이마다 틀 귀퉁이에서 가로 7%·세로 11% 안
+        const tw = (r - l) * .07, th = (b - t) * .11;
+        fit = [[l, t], [r, t], [r, b], [l, b]].every(([x, y], i) => Math.abs(q[i][0] - x) < tw && Math.abs(q[i][1] - y) < th);
+        if (!fit) hint = qa < ga * .85 ? '조금 더 가까이 대 주세요' : qa > ga * 1.15 ? '조금 멀리 떼 주세요' : '명함 모서리를 칸 모서리에 맞춰 주세요';
+      }
     }
-    const fs = frameState(video, vw, vh, G.v), calm = fs.diff < 7, filled = fs.mean > 110 && fs.spread > 12;   // 밝은 바탕에 글자가 있는 칸
+    const fs = frameState(video, vw, vh, G.v), calm = fs.diff < 7;
     if (!armed && fs.diff > 14) { armed = true; still = 0; }   // 찍은 뒤 틀 안이 크게 바뀌면(명함을 바꾸면) 다시 찍을 준비
-    const hit = !!q || (filled && calm);
+    const hit = fit;
     draw(hit);
-    if (!hit) { lost++; still = 0; if (lost > 3) { quad = null; armed = true; msg('명함을 네모 칸 안에 맞춰 주세요'); } return; }
+    if (!hit) { lost++; still = 0; if (hint) msg(hint); else if (lost > 3) { quad = null; armed = true; msg('명함을 네모 칸에 딱 맞춰 주세요'); } return; }
     lost = 0;
     const move = q && quad ? Math.max(...q.map((p, i) => dist(p, quad[i]))) : (calm ? 0 : 1);
     quad = q;
@@ -1316,7 +1321,7 @@ const CAM = (() => {
     still = move < .015 ? still + 1 : 0;
     if (!auto) { msg('명함이 칸 안에 있어요. 셔터를 눌러 주세요', true); return; }
     msg(still >= 2 ? '그대로 계세요…' : '좋아요', true);
-    if (still >= (q ? 5 : 8)) shoot(q);   // 테두리를 찾았으면 약 0.7초, 틀로만 맞췄으면 약 1.1초 멈춰 있으면 찍는다
+    if (still >= 5) shoot(q);   // 딱 맞은 채 약 0.7초 멈춰 있으면 찍는다
   }
   async function shoot(q) {
     if (busy || !video?.videoWidth) return; busy = true;
