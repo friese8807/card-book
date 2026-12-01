@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#4f93c9"/><circle cx="256" cy="256" r="120" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb0e0"/><stop offset="1" stop-color="#3a7bb3"/></linearGradient></defs><rect width="512" height="512" fill="url(#g)"/>
+<g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+<path d="M96 170v-40h52M416 170v-40h-52M96 342v40h52M416 342v40h-52"/></g>
+<rect x="136" y="172" width="240" height="168" rx="16" fill="#fff"/>
+<circle cx="190" cy="236" r="26" fill="#4f93c9"/>
+<rect x="232" y="220" width="116" height="16" rx="8" fill="#1f4d70"/>
+<rect x="232" y="248" width="80" height="12" rx="6" fill="#9cc4e4"/>
+<rect x="164" y="294" width="184" height="12" rx="6" fill="#d7e7f4"/>
+</svg>

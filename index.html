@@ -11,9 +11,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f3f8fc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#10161d" media="(prefers-color-scheme: dark)">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180-v1.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v1.png">
-<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180-v2.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v2.png">
+<link rel="manifest" href="manifest.webmanifest?v=2">
 <style>
 /* ═══ app-kit.css — 모바일 웹앱 공통 (화면 채우기 · 로딩 · 스와이프 · 시트) ═══
    색은 :root 의 토큰만 바꿔서 앱마다 맞춘다. --solid 는 탭바/하단 띠 색이며 html 배경과 같아야 한다. */
@@ -304,7 +304,7 @@ button{touch-action:manipulation}
 </style>
 </head>
 <body>
-<div class="ak-boot"><div><img src="icon-180-v1.png" alt=""><p>불러오는 중…</p></div></div>
+<div class="ak-boot"><div><img src="icon-180-v2.png" alt=""><p>불러오는 중…</p></div></div>
 
 <header class="ak-top">
   <h1>명함첩</h1>
@@ -629,7 +629,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1795742392';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796108449';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });   // 홈 화면 앱에서 탭바가 아래로 잘려서 보정을 끈다(2026-11-20 확인)
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
