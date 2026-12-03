@@ -308,6 +308,15 @@ button{touch-action:manipulation}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .shot{display:flex;align-items:center;gap:12px;border:1.5px dashed color-mix(in srgb,var(--accent) 55%,transparent);border-radius:14px;padding:12px;background:var(--p-blue);color:var(--p-blue-ink);font-weight:700;font-size:14px;cursor:pointer}
 .shot img{width:96px;height:57px;object-fit:cover;border-radius:5px}
+
+.bd-h{display:flex;align-items:baseline;justify-content:space-between;margin:18px 2px 6px;font-size:15px;font-weight:800}.bd-h small{font-size:12px;color:var(--muted);font-weight:500}
+.bd{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:10px 2px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.bd .k{grid-row:span 2;font-size:11.5px;font-weight:800;border-radius:8px;padding:3px 7px;align-self:start;margin-top:1px}
+.k.n{background:var(--p-blue);color:var(--p-blue-ink)}.k.o{background:#e6f4ea;color:#1e7a3c}.k.f{background:#fdecec;color:#b42318}
+@media (prefers-color-scheme:dark){.k.o{background:#173524;color:#7fd69b}.k.f{background:#3a1c1c;color:#f29a92}}
+.bd .t{font-size:14.5px;line-height:1.4;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all}
+.bd .m{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bd-wait{font-size:13px;color:var(--muted);padding:10px 2px;text-align:center}
 </style>
 </head>
 <body>
@@ -636,7 +645,7 @@ const AppKit = (() => {
 })();
 </script>
 <script>
-const BUILD = '1796108449';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
+const BUILD = '1796284641';            // version.txt 와 같은 숫자 — scripts/bump_version.py 가 함께 바꾼다
 AppKit.fixViewport({ gap: false });   // 홈 화면 앱에서 탭바가 아래로 잘려서 보정을 끈다(2026-11-20 확인)
 AppKit.autoUpdate(BUILD);
 AppKit.showErrors(BUILD);
@@ -707,6 +716,7 @@ let api = async (action, payload = {}) => {
   const r = await fetch(S.srv.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.srv.token, ...payload }) });
   const j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.message || '처리하지 못했어요'), { code: j.code }); return j.data;
 };
+const bidApi = api;
 api = AppKit.wrap(api, a => a === 'list' || a === 'photos' || a === 'scan');
 const plain = e => /fetch|Load failed|NetworkError/i.test(e.message) ? '서버에 연결하지 못했어요. 잠시 후 다시 해주세요.' : e.message;
 
@@ -1014,6 +1024,38 @@ function openPick(kind) {
   }
   sheet.open();
 }
+
+/* ── 나라장터 최근 소식: 공공 기관 명함에만, 서버가 기관 이름으로 최근 입찰공고·개찰결과를 찾아 준다 ── */
+const GOV = new Set(['중앙부처', '소속·산하기관', '지자체', '공공기관']);
+const BIDDEMO = {
+  '해양수산부': [['n', '2026년 해양공간 통합관리 시스템 고도화 사업', 1, 15, 98e7], ['o', '해양수산 디지털플랫폼 구축 정보화전략계획(ISP) 수립', 9, 0, 0, '(주)바다측량기술', '88.2'],
+    ['n', '연안정비사업 통합 정보시스템 유지관리', 5, 7, 32e7], ['f', '해양레저 안전정보 서비스 구축', 15], ['o', '해양수산 빅데이터 플랫폼 운영 (2차)', 23, 0, 0, '(주)오션데이터랩', '87.7']],
+  '국립해양조사원': [['n', '2027년 전자해도(ENC) 제작 및 갱신 용역', 4, 10, 145e7], ['o', '국가해양관측망 자료관리시스템 고도화', 12, 0, 0, '(주)바다측량기술', '87.9'],
+    ['n', '해양조사 정보 통합 플랫폼 클라우드 전환', 8, 8, 61e7], ['o', '조석 예측 모델 개선 연구용역', 30, 0, 0, '한국해양조사협회', '89.1']],
+};
+const ymd = d => AppKit.kstDate(new Date(d)).replace(/-/g, '');
+const demoBids = org => (BIDDEMO[orgName(org)] || []).map(a => ({ k: a[0], t: a[1], d: ymd(Date.now() - a[2] * DAY), op: a[3] ? ymd(Date.now() + a[3] * DAY) : '', amt: a[4] || 0, win: a[5] || '', rate: a[6] || '' }));
+const md = v => { const m = String(v || '').replace(/\D/g, '').match(/^\d{4}(\d\d)(\d\d)/); return m ? `${+m[1]}. ${+m[2]}.` : ''; };
+const eok = n => n >= 1e8 ? (Math.round(n / 1e7) / 10) + '억' : n ? Math.round(n / 1e4).toLocaleString('ko-KR') + '만원' : '';
+const bidMeta = x => (x.k === 'n' ? [md(x.d) && '공고 ' + md(x.d), md(x.op) && '개찰 ' + md(x.op), eok(x.amt)]
+  : x.k === 'f' ? ['개찰 ' + md(x.d), '유찰' + (x.n ? ` (${x.n}개사 참여)` : '')]
+  : ['개찰 ' + md(x.d), x.win && '1순위 ' + x.win, x.rate && (+x.rate).toFixed(1) + '%']).filter(Boolean).join(' · ');
+function bidsHtml(r) {
+  const it = (r.items || []).slice(0, 4); if (!it.length) return '';
+  const KN = { n: '공고', o: '개찰', f: '유찰' };
+  return `<div class="bd-h">나라장터 최근 소식<small>최근 30일${r.at ? ' · ' + AppKit.hhmm(new Date(r.at)) + ' 기준' : ''}</small></div>` + it.map(x => {
+    const tag = x.url ? `a href="${esc(x.url)}" target="_blank" rel="noopener"` : 'div';
+    return `<${tag} class="bd"><span class="k ${x.k}">${KN[x.k]}</span><span class="t">${esc(x.t)}</span><span class="m">${esc(bidMeta(x))}</span></${tag.split(' ')[0]}>`; }).join('');
+}
+async function loadBids(c) {
+  const el = document.getElementById('bids'); if (!el) return;
+  if (S.demo) { el.innerHTML = bidsHtml({ items: demoBids(c.org) }); return; }
+  const key = 'bids|' + orgKey(c.org), old = LS.get(key, null);
+  if (old) el.innerHTML = bidsHtml(old);
+  if (old && Date.now() - old.got < 6 * 3600e3) return;
+  try { const r = await bidApi('bids', { org: c.org }); if (r.nokey || r.err) return; r.got = Date.now(); LS.set(key, r);
+    if (S.cur === c.id && document.getElementById('bids')) document.getElementById('bids').innerHTML = bidsHtml(r); } catch (e) {}
+}
 async function openCard(id) {
   const c = list().find(x => x.id === id); if (!c) return; S.cur = id;
   const tel = (c.mobile || '').replace(/[^0-9+]/g, ''), off = (c.tel || '').replace(/[^0-9+]/g, '');
@@ -1041,10 +1083,11 @@ async function openCard(id) {
       ${row('만난 곳', esc(c.place || ''))}
       ${row('메모', c.memo ? `<span class="memo">${esc(c.memo)}</span>` : '')}
     </div>
-    <div class="row2"><button type="button" class="btn sub" data-fav>${c.fav ? '★ 즐겨찾기 빼기' : '☆ 즐겨찾기'}</button><button type="button" class="btn sub" data-edit>고치기</button></div>
+    ${GOV.has(c.cat) && c.org && (S.srv || S.demo) ? '<div id="bids"></div>' : ''}<div class="row2"><button type="button" class="btn sub" data-fav>${c.fav ? '★ 즐겨찾기 빼기' : '☆ 즐겨찾기'}</button><button type="button" class="btn sub" data-edit>고치기</button></div>
     <button type="button" class="btn del" data-delete>명함 지우기</button>`;
   sheet.open(); SB().scrollTop = 0;
   if (c.addr) KMAP.show(document.getElementById('amap'), c);
+  loadBids(c);
 }
 
 /* ── 넣기·고치기 ── */

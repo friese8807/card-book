@@ -71,6 +71,7 @@ function handle_(q) {
       case 'bulk': return { ok: true, data: bulk_(q.cards) };
       case 'del': return { ok: true, data: del_(q.id) };
       case 'photos': return { ok: true, data: photos_(q.ids) };
+      case 'bids': return { ok: true, data: bids_(q.org) };
       default: return { ok: false, message: '알 수 없는 요청이에요' };
     }
   } catch (err) {
@@ -289,3 +290,44 @@ function testScan() {
   const f = DriveApp.searchFiles("mimeType contains 'image/' and trashed = false").next();
   console.log(f.getName(), JSON.stringify(scan_('data:image/jpeg;base64,' + Utilities.base64Encode(f.getBlob().getBytes())), null, 1));
 }
+
+/* ── 나라장터: 기관의 최근 입찰공고(14일)·개찰결과(30일) ── 명함 상세 아래 '나라장터 최근 소식'
+   스크립트 속성 G2B_KEY(공공데이터포털 인증키, 개찰알림과 같은 키)가 있어야 해요. 없으면 앱이 칸을 숨겨요.
+   활용신청: 입찰공고정보서비스, 낙찰정보서비스. 결과는 기관별로 6시간 기억(호출 한도 아끼기).
+   ※ 입찰공고 검색(PPSSrch)은 기간이 길면 오류 없이 0건을 줘요 → 하루씩 나눠 부른다(개찰알림에서 확인한 것) */
+const G2B_BID = ['https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoServcPPSSrch02',
+  'https://apis.data.go.kr/1230000/ad/BidPublicInfoService/getBidPblancListInfoServcPPSSrch'];
+const G2B_OPEN = 'https://apis.data.go.kr/1230000/as/ScsbidInfoService/getOpengResultListInfoServcPPSSrch';
+function bids_(org) {
+  const P = PropertiesService.getScriptProperties(), key = P.getProperty('G2B_KEY') || P.getProperty('DATA_GO_KR_KEY');
+  if (!key) return { nokey: true, items: [] };
+  org = String(org || '').replace(/[(（]\s*(주|유|사|재)\s*[)）]|㈜|주식회사|유한회사|사단법인|재단법인/g, ' ').replace(/\s+/g, ' ').trim();
+  if (org.length < 2) return { items: [] };
+  const C = CacheService.getScriptCache(), ck = 'bids|' + Utilities.base64EncodeWebSafe(org).slice(0, 200), hit = C.get(ck);
+  if (hit) return JSON.parse(hit);
+  const k = key.indexOf('%') >= 0 ? key : encodeURIComponent(key), now = Date.now(), f = d => Utilities.formatDate(new Date(d), TZ, 'yyyyMMddHHmm');
+  const url = (base, prm) => base + '?serviceKey=' + k + '&type=json&numOfRows=50&pageNo=1&' + Object.keys(prm).map(x => x + '=' + encodeURIComponent(prm[x])).join('&');
+  const items = body => { const it = body && body.items; return Array.isArray(it) ? it : it && it.item ? [].concat(it.item) : []; };
+  const get = urls => UrlFetchApp.fetchAll(urls.map(u => ({ url: u, muteHttpExceptions: true }))).map(r => {
+    const t = r.getContentText(); if (/^\s*</.test(t)) { const m = t.match(/<(returnAuthMsg|errMsg)>([^<]*)</); throw new Error(m ? m[2] : '나라장터 응답 오류'); }
+    try { const j = JSON.parse(t), h = (j.response || j).header || {}; if (h.resultCode && !/^0?0$/.test(String(h.resultCode))) return []; return items((j.response || j).body); } catch (e) { return []; }
+  });
+  const days = (n, fld, base, div) => { const u = []; for (let i = 0; i < n; i++) ['dminsttNm', 'ntceInsttNm'].slice(0, fld).forEach(fd => u.push(url(base, { inqryDiv: div, inqryBgnDt: f(now - (i + 1) * 864e5), inqryEndDt: f(now - i * 864e5), [fd]: org }))); return u; };
+  const out = {}, seen = {};
+  try {
+    // 입찰공고: 새 주소(02) → 안 되면 옛 주소
+    let rows = [];
+    for (let a = 0; a < G2B_BID.length && !rows.length; a++) { try { const u = days(14, 2, G2B_BID[a], '1'); for (let i = 0; i < u.length; i += 10) get(u.slice(i, i + 10)).forEach(r => rows = rows.concat(r)); } catch (e) { if (a) throw e; } }
+    rows.forEach(r => { const no = String(r.bidNtceNo || '').trim(); if (!no || seen[no] && seen[no] >= (r.bidNtceOrd || '')) return; seen[no] = r.bidNtceOrd || '';
+      out['n' + no] = { k: 'n', t: r.bidNtceNm || '', d: String(r.bidNtceDt || ''), op: String(r.opengDt || ''), amt: Number(r.presmptPrce || r.asignBdgtAmt || 0) || 0, url: r.bidNtceDtlUrl || r.bidNtceUrl || '' }; });
+    // 개찰결과: 수요기관으로, 30일을 하루씩
+    let opn = []; const u2 = days(30, 1, G2B_OPEN, '2'); for (let i = 0; i < u2.length; i += 10) get(u2.slice(i, i + 10)).forEach(r => opn = opn.concat(r));
+    opn.forEach(r => { const no = String(r.bidNtceNo || '').trim(); if (!no) return; const top = String(r.opengCorpInfo || '').split('^'), fail = /유찰/.test(r.progrsDivCdNm || '');
+      delete out['n' + no];
+      out['o' + no] = { k: fail ? 'f' : 'o', t: r.bidNtceNm || '', d: String(r.opengDt || ''), win: fail ? '' : top[0] || '', rate: fail ? '' : top[4] || '', n: Number(r.prtcptCnum) || 0 }; });
+  } catch (e) { return { items: [], err: String(e.message || e).slice(0, 120) }; }
+  const res = { items: Object.keys(out).map(x => out[x]).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 8), at: now };
+  try { C.put(ck, JSON.stringify(res), 6 * 3600); } catch (e) {}
+  return res;
+}
+function testBids() { console.log(JSON.stringify(bids_('국립해양조사원'), null, 1)); }
