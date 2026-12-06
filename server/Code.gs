@@ -17,6 +17,33 @@ const MY_COMPANY = /올포랜드|allforland/i;          // 우리 회사 명함�
 const MODEL = 'claude-opus-5-5';
 
 /* ── 처음 설정 ── */
+/* 속도(2026-12, 올포오션과 같은 방법): Utilities.formatDate 는 부를 때마다 구글 서버를 거쳐 느리다(목록 수백 줄이면 수십 초).
+   1990년 이후 한국 시각은 늘 UTC+9 라 계산으로 바로 만들고, 그 전(시트의 '시각만' 칸 = 1899-12-30)이나 처음 보는 형식은 Utilities 로 하고 결과를 기억한다 */
+var kstF0_ = {};
+function kstFmt_(d, f) {
+  var t = (d instanceof Date ? d : new Date(d)).getTime();
+  if (t > 6.3e11) {
+    var z = new Date(t + 324e5), x = z.toISOString(), Y = x.slice(0, 4), M = x.slice(5, 7), D = x.slice(8, 10), h = x.slice(11, 13), m = x.slice(14, 16), s = x.slice(17, 19);
+    switch (f) {
+      case 'yyyy-MM-dd': return Y + '-' + M + '-' + D;
+      case 'yyyyMMdd': return Y + M + D;
+      case 'yyyyMMddHHmm': return Y + M + D + h + m;
+      case 'yyyy-MM-dd HH:mm': return Y + '-' + M + '-' + D + ' ' + h + ':' + m;
+      case 'yyyy-MM-dd HH:mm:ss': return Y + '-' + M + '-' + D + ' ' + h + ':' + m + ':' + s;
+      case "yyyy-MM-dd'T'HH:mm": return Y + '-' + M + '-' + D + 'T' + h + ':' + m;
+      case "yyyy-MM-dd'T'HH:mm:ss": return Y + '-' + M + '-' + D + 'T' + h + ':' + m + ':' + s;
+      case 'MM/dd HH:mm': return M + '/' + D + ' ' + h + ':' + m;
+      case 'MM-dd HH:mm': return M + '-' + D + ' ' + h + ':' + m;
+      case 'HH:mm': return h + ':' + m;
+      case 'HH:mm:ss': return h + ':' + m + ':' + s;
+      case 'H': return String(+h);
+      case 'u': return String(z.getUTCDay() || 7);
+    }
+  }
+  var k = f + '|' + t;
+  return kstF0_[k] || (kstF0_[k] = Utilities.formatDate(new Date(t), 'Asia/Seoul', f));
+}
+
 function setup() {
   const P = PropertiesService.getScriptProperties();
   if (!P.getProperty('APP_TOKEN')) P.setProperty('APP_TOKEN', Utilities.getUuid().replace(/-/g, '').slice(0, 20));
@@ -92,7 +119,7 @@ function bulk_(cards) {
   if (!Array.isArray(cards) || !cards.length) return { added: 0 };
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    const { sh, rows } = rows_(), have = new Set(rows.map(r => r[0])), now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm');
+    const { sh, rows } = rows_(), have = new Set(rows.map(r => r[0])), now = kstFmt_(new Date(), 'yyyy-MM-dd HH:mm');
     const out = cards.filter(c => c && c.id && String(c.name || '').trim() && !have.has(c.id)).map(c => {
       c = Object.assign({}, c, { updated: now, photoId: '' }); if (!c.at) c.at = Date.now();
       return COLS.map(k => k === 'fav' || k === 'checked' ? (c[k] ? 'TRUE' : 'FALSE') : c[k] == null || c[k] === '' ? '' : "'" + String(c[k]));
@@ -107,7 +134,7 @@ function save_(card, photo) {
   try {
     const { sh, rows } = rows_(), i = rows.findIndex(r => r[0] === card.id);
     const old = i >= 0 ? toCard_(rows[i]) : {};
-    const c = Object.assign({}, old, card, { updated: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') });
+    const c = Object.assign({}, old, card, { updated: kstFmt_(new Date(), 'yyyy-MM-dd HH:mm') });
     if (!c.at) c.at = Date.now();
     if (photo && /^data:image\/\w+;base64,/.test(photo)) {
       const b = Utilities.newBlob(Utilities.base64Decode(photo.split(',')[1]), 'image/jpeg', (c.name + '_' + (c.org || '') + '_' + c.id + '.jpg').replace(/[\\/:*?"<>|]/g, ''));
@@ -305,7 +332,7 @@ function bids_(org) {
   if (org.length < 2) return { items: [] };
   const C = CacheService.getScriptCache(), ck = 'bids|' + Utilities.base64EncodeWebSafe(org).slice(0, 200), hit = C.get(ck);
   if (hit) return JSON.parse(hit);
-  const k = key.indexOf('%') >= 0 ? key : encodeURIComponent(key), now = Date.now(), f = d => Utilities.formatDate(new Date(d), TZ, 'yyyyMMddHHmm');
+  const k = key.indexOf('%') >= 0 ? key : encodeURIComponent(key), now = Date.now(), f = d => kstFmt_(new Date(d), 'yyyyMMddHHmm');
   const url = (base, prm) => base + '?serviceKey=' + k + '&type=json&numOfRows=50&pageNo=1&' + Object.keys(prm).map(x => x + '=' + encodeURIComponent(prm[x])).join('&');
   const items = body => { const it = body && body.items; return Array.isArray(it) ? it : it && it.item ? [].concat(it.item) : []; };
   const get = urls => UrlFetchApp.fetchAll(urls.map(u => ({ url: u, muteHttpExceptions: true }))).map(r => {
